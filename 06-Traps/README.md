@@ -1,8 +1,8 @@
 # 06 - Traps: Differences Without an Error
 
-Eleven differences between Oracle and SQL Server. Most of them raise no error, they only change the result.
+Thirteen differences between Oracle and SQL Server. Most of them raise no error, they only change the result.
 
-Every trap has two files that run on the same data, one per database. All results below are real output. Each trap was confirmed on the data of this schema.
+Every trap has two files that run on the same data, one per database. Trap 13 needs two sessions at once and has its own folder. All results below are real output. Each trap was confirmed on the data of this schema.
 
 ---
 
@@ -21,11 +21,16 @@ Every trap has two files that run on the same data, one per database. All result
 | 9 | [Division of whole numbers](#trap-9) | High | Silent |
 | 10 | [`DATE` with and without a time](#trap-10) | High | Silent |
 | 11 | [`QUOTED_IDENTIFIER`](#trap-11) | Medium | Loud |
+| 12 | [Autocommit](#trap-12) | High | Silent |
+| 13 | [Readers and writers](#trap-13) | High | Silent, only waiting |
 
 ```bash
 tools/run-oracle.sh 06-Traps/*-Oracle.sql
 tools/run-sqlserver.sh 06-Traps/*-SQLServer.sql
+06-Traps/13-Readers-And-Writers/run.sh
 ```
+
+The last command needs about 20 seconds. It switches `READ_COMMITTED_SNAPSHOT` off for a moment, only in `WarehouseOps`, and on again at the end.
 
 The files leave the data as it was. The queries that find these traps in an unknown database are in folder [`07`](../07-What-I-Would-Check/).
 
@@ -565,6 +570,112 @@ How such a procedure is found:
 **What to do:** `SET QUOTED_IDENTIFIER ON` at the top of every script, or `sqlcmd -I`.
 
 **How to find it before production:** `sys.sql_modules.uses_quoted_identifier = 0` finds the procedures, `sys.dm_exec_sessions` the connections.
+
+---
+
+<a id="trap-12"></a>
+
+## 12. Autocommit
+
+**Danger: High.** There is no way back except a restore. The habit of years, *I can still roll back*, is suddenly wrong.
+
+In Oracle the first change starts a transaction by itself, and `ROLLBACK` brings all 1500 rows back. In SQL Server the `DELETE` is final as soon as it ends. The `ROLLBACK` even raises error 3903, but the rows are already gone.
+
+Two details are often forgotten:
+
+- **It is the client that decides, not only the database.** With `SET AUTOCOMMIT ON` in SQL\*Plus the rows are lost in Oracle too.
+- **In Oracle an `ALTER TABLE` commits everything before it.** 250 rows were deleted, and the `ROLLBACK` after the `ALTER TABLE` did not bring them back. SQL Server undoes the `ALTER TABLE` together with the `DELETE`. Here it is the safer one.
+
+**Oracle** ([`12-Autocommit-Oracle.sql`](12-Autocommit-Oracle.sql))
+
+DELETE and ROLLBACK:
+
+| ROWSBEFORE | ROWSAFTERDELETE | ROWSAFTERROLLBACK |
+|---|---|---|
+| 1500 | 0 | 1500 |
+
+DELETE, then ALTER TABLE, then ROLLBACK:
+
+| ROWSAFTERROLLBACK |
+|---|
+| 1250 |
+
+DELETE and ROLLBACK with SET AUTOCOMMIT ON:
+
+| ROWSAFTERROLLBACK |
+|---|
+| 0 |
+
+**SQL Server** ([`12-Autocommit-SQLServer.sql`](12-Autocommit-SQLServer.sql))
+
+DELETE and ROLLBACK:
+
+| RowsBefore | RowsAfterDelete | RowsAfterRollback | ErrorOfRollback |
+|---|---|---|---|
+| 1500 | 0 | 0 | 3903 |
+
+BEGIN TRANSACTION, DELETE, ALTER TABLE, ROLLBACK:
+
+| RowsAfterRollback | NewColumn |
+|---|---|
+| 1500 | undone too |
+
+DELETE and ROLLBACK with IMPLICIT_TRANSACTIONS ON:
+
+| RowsAfterRollback |
+|---|
+| 1500 |
+
+**What to do:** `BEGIN TRANSACTION` before every change by hand, then look at the number of rows, then `COMMIT`. `IMPLICIT_TRANSACTIONS ON` imitates Oracle, but code that does not expect it leaves transactions and locks open.
+
+**How to find it before production:** Search for procedures with several changes and no `BEGIN TRANSACTION`. Their first half stays if the second one fails.
+
+---
+
+<a id="trap-13"></a>
+
+## 13. Readers and writers
+
+**Danger: High.** Nothing is wrong and nothing fails. The application only stands still, and only when several people work at the same time. A test with one user never shows it.
+
+Session A changes the priority of one order to 99 and keeps the transaction open. Two seconds later session B reads the same row. Session A finally rolls back, so the correct answer is always 2.
+
+Code: [`13-Readers-And-Writers`](13-Readers-And-Writers/), started with `run.sh`.
+
+**Oracle**
+
+| Action | Result | WaitedMs |
+|---|---|---|
+| Second writer, waits at most 1 second | ORA-00054 | 1005 |
+| Normal reader | priority 2 | 2 |
+
+**SQL Server, `READ_COMMITTED_SNAPSHOT OFF`, the default of a new database**
+
+| Action | Result | WaitedMs |
+|---|---|---|
+| Second writer, waits at most 1 second | error 1222 | 1009 |
+| Reader with NOLOCK | priority 99 | 4 |
+| Normal reader | priority 2 | 3023 |
+
+**SQL Server, `READ_COMMITTED_SNAPSHOT ON`, the setting of this migration**
+
+| Action | Result | WaitedMs |
+|---|---|---|
+| Second writer, waits at most 1 second | error 1222 | 1003 |
+| Reader with NOLOCK | priority 99 | 4 |
+| Normal reader | priority 2 | 5 |
+
+- **Oracle** gives the reader the last committed version of the row. The reader does not wait.
+- **SQL Server without row versions** lets the reader wait until the writer has finished. Here that was about 3 seconds. In production it is as long as the longest transaction.
+- **SQL Server with `READ_COMMITTED_SNAPSHOT`** behaves like Oracle. The old versions are kept in `tempdb`, which needs space and has to be watched.
+- **Two writers** of the same row exclude each other everywhere. The setting does not change that.
+- **`NOLOCK` is not the solution.** It does not wait either, but it returned 99, a priority that was rolled back and never existed.
+
+The times are from one run and differ a little every time.
+
+**What to do:** `ALTER DATABASE ... SET READ_COMMITTED_SNAPSHOT ON` before the application is connected. The change needs a moment without other sessions in the database.
+
+**How to find it before production:** Read `is_read_committed_snapshot_on` in `sys.databases`, search the code for `NOLOCK`, and run a test with at least two sessions, a long update and a report.
 
 ---
 
