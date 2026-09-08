@@ -1,0 +1,7 @@
+# Secrets never belong in the repository
+.env
+*.env
+
+# Output of the comparison scripts, created again on every run
+05-Verification/output/
+*.log
