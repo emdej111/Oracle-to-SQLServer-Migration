@@ -14,6 +14,17 @@ The schema covers warehouse operations: orders for shipping, locations, stock, p
 
 ---
 
+## The Four Repositories
+
+They belong together, and each one shows a different part of the work with databases:
+
+1. [SQL-Portfolio-AdventureWorks2022](https://github.com/emdej111/SQL-Portfolio-AdventureWorks2022): I can work with a database that somebody else built.
+2. [Database-Design-Mastery](https://github.com/emdej111/Database-Design-Mastery): I can design my own.
+3. [SmartInventory-Operations](https://github.com/emdej111/SmartInventory-Operations): I can keep it running.
+4. **[Oracle-to-SQLServer-Migration](https://github.com/emdej111/Oracle-to-SQLServer-Migration)** (this one): I can move a system from one database to another.
+
+---
+
 ## Does Oracle Really Run?
 
 **Yes.** Both sides were executed, and the comparison is measured.
