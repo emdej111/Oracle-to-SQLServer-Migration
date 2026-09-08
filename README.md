@@ -8,7 +8,7 @@ A small warehouse system in legacy Oracle, translated to SQL Server. Every decis
 
 My other repositories show that I can work with SQL Server. They do not show that I can take an existing Oracle system and bring it there. That is separate work: the syntax is the small part, and the large part is everything that keeps running and returns something else.
 
-> **[TO DO, Monika: one sentence about your background, without the name of an employer or a customer.]**
+Four years working with Oracle databases in warehouse logistics, now moving to SQL Server. This repository is where I worked out what actually changes between the two.
 
 The schema covers warehouse operations: orders for shipping, locations, stock, picking tasks and an event log. **It is an invented, typical example. It is not taken from any real system, and all data is made up.**
 
@@ -36,7 +36,7 @@ Oracle Free is a current version. The source code uses only old syntax, but it w
 | [`03-Target-SQLServer`](03-Target-SQLServer/) | The translated system and the transfer of the data |
 | [`04-Translation-Reference`](04-Translation-Reference/) | 30 tasks in both languages with their results, `CONNECT BY` in detail |
 | [`05-Verification`](05-Verification/) | The proof that the results are equal, and the list of places where they are not |
-| [`06-Traps`](06-Traps/) | Eleven differences, most of them without an error message |
+| [`06-Traps`](06-Traps/) | Thirteen differences, most of them without an error message |
 | [`07-What-I-Would-Check`](07-What-I-Would-Check/) | The queries that find these traps in an unknown database before a migration |
 
 `tools/` contains two small scripts that run a SQL file in one of the containers.
@@ -142,6 +142,6 @@ The scripts read the passwords from the containers, so they are not typed into a
 - **No cutover.** How long the system stands still, how changes are carried over during the move and how to go back are not covered.
 - **No SSMA.** Microsoft's SQL Server Migration Assistant for Oracle does part of this work automatically. It was not used here and not compared with the manual translation.
 - **No performance comparison.** Only results were compared, not run times or execution plans.
-- **One session at a time.** `READ_COMMITTED_SNAPSHOT` is turned on, but blocking and simultaneous access were not tested. A known weakness of the source, two sessions that promise the same stock, was kept and described.
+- **Little simultaneous access.** Trap 13 shows one writer and one reader. The procedures were not tested under load. A known weakness of the source, two sessions that promise the same stock, was kept and described, but not tested.
 - **Not covered:** jobs, database links, materialized views, partitions, object types, LOB columns, users and rights.
 - **Equal for this data.** A case that does not occur in the data was not compared.

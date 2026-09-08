@@ -128,6 +128,28 @@ SELECT (SELECT COUNT(*) FROM sys.sql_modules m WHERE m.uses_quoted_identifier = 
           AND s.database_id = DB_ID()) AS SessionsOff;
 GO
 
+-- STEP 12: Several changes without a transaction
+PRINT '== 12 Modules with several changes and no transaction';
+SELECT q.ObjectName, q.Changes
+FROM (SELECT OBJECT_NAME(m.object_id) AS ObjectName,
+             (LEN(m.definition) - LEN(REPLACE(m.definition, 'INSERT INTO dbo.', ''))) / LEN('INSERT INTO dbo.')
+             + (LEN(m.definition) - LEN(REPLACE(m.definition, 'UPDATE dbo.', ''))) / LEN('UPDATE dbo.')
+             + (LEN(m.definition) - LEN(REPLACE(m.definition, 'DELETE FROM dbo.', ''))) / LEN('DELETE FROM dbo.') AS Changes
+      FROM sys.sql_modules m
+      WHERE m.definition NOT LIKE '%BEGIN TRAN%') q
+WHERE q.Changes > 1
+ORDER BY q.ObjectName;
+GO
+
+-- STEP 13: Do readers wait, and does code read uncommitted data?
+PRINT '== 13 Row versions and NOLOCK';
+SELECT d.is_read_committed_snapshot_on AS ReadsRowVersions,
+       (SELECT COUNT(*) FROM sys.sql_modules m
+        WHERE m.definition LIKE '%NOLOCK%' OR m.definition LIKE '%READ UNCOMMITTED%') AS ModulesWithNolock
+FROM sys.databases d
+WHERE d.database_id = DB_ID();
+GO
+
 /*
 LOGIC EXPLANATION:
 1. Steps 1 and 2 use names of this schema, the other steps work on every database.

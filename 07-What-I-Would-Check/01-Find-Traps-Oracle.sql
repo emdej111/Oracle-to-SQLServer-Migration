@@ -226,6 +226,23 @@ SELECT 'Function based index', COUNT(DISTINCT x.index_name) FROM user_ind_expres
 UNION ALL
 SELECT 'Materialized view', COUNT(*) FROM user_mviews;
 
+-- STEP 12: Code that changes data and leaves the COMMIT to its caller
+PROMPT == 12 Changes and commits per object
+SELECT s.name AS ObjectName,
+       SUM(REGEXP_COUNT(s.text, '^\s*(INSERT\s+INTO|UPDATE\s+\w|DELETE\s+FROM|MERGE\s+INTO)', 1, 'i')) AS Changes,
+       SUM(REGEXP_COUNT(s.text, '^\s*COMMIT\s*;', 1, 'i')) AS Commits
+FROM user_source s
+GROUP BY s.name
+HAVING SUM(REGEXP_COUNT(s.text, '^\s*(INSERT\s+INTO|UPDATE\s+\w|DELETE\s+FROM|MERGE\s+INTO)', 1, 'i')) > 0
+ORDER BY s.name;
+
+-- STEP 13: Code that already knows about simultaneous access
+PROMPT == 13 Explicit locks
+SELECT s.name AS ObjectName, s.line AS LineNo, TRIM(REPLACE(s.text, CHR(10))) AS LockText
+FROM user_source s
+WHERE REGEXP_LIKE(s.text, 'FOR\s+UPDATE|LOCK\s+TABLE|SERIALIZABLE', 'i')
+ORDER BY s.name, s.line;
+
 /*
 LOGIC EXPLANATION:
 1. Every step reads whole tables. On a large system it belongs on a copy or outside working hours.

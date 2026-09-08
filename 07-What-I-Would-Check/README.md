@@ -41,6 +41,8 @@ This is the output of the first file on the Oracle side of this repository. On a
 | 9 | Whole number division | 2 places | `16/24` in the package, line 90, and the percentage in `VW_ORDER_OVERVIEW` |
 | 10 | `DATE` with a time | 7 columns | All `DATE` columns of the permanent tables |
 | 11 | `QUOTED_IDENTIFIER` | 1 candidate | The unique constraint that needs a filtered index |
+| 12 | Autocommit | 1 package | 14 changes and 1 `COMMIT`, which belongs to the log. The caller has to end the transaction |
+| 13 | Readers and writers | 2 lines | `FOR UPDATE` in `PKG_WAREHOUSE`, lines 146 and 232. Every other read relies on row versions |
 
 Two limits of the search are visible here:
 
@@ -49,7 +51,7 @@ Two limits of the search are visible here:
 
 ---
 
-## The Eleven Traps
+## The Thirteen Traps
 
 ### 1. A space at the end
 
@@ -209,6 +211,43 @@ Two limits of the search are visible here:
    ```
 
    Code is created again with the setting `ON`. A connection is corrected in its settings, for `sqlcmd` with `-I`.
+
+### 12. Autocommit
+
+1. **Check first:** step 12. An object with changes and without `COMMIT` relies on its caller. For each one, find out who ends the transaction, and whether the application turns autocommit off in its driver.
+2. **Before production:** step 12 of the second file lists modules with several changes and no transaction. It must be empty. Also test one procedure with an error after its first change, and check that the first change is gone. For work by hand, the rule is `BEGIN TRANSACTION` first, `COMMIT` only after the number of rows was read.
+3. **In production:** after a wrong `DELETE`, note the time and stop the writing jobs. The rows come back only from a backup. Check which way is open:
+
+   ```sql
+   SELECT d.name AS DatabaseName, d.recovery_model_desc AS RecoveryModel,
+          MAX(IIF(b.type = 'D', b.backup_finish_date, NULL)) AS LastFullBackup,
+          MAX(IIF(b.type = 'L', b.backup_finish_date, NULL)) AS LastLogBackup
+   FROM sys.databases d
+   LEFT JOIN msdb.dbo.backupset b
+       ON b.database_name = d.name
+   WHERE d.database_id = DB_ID()
+   GROUP BY d.name, d.recovery_model_desc;
+   ```
+
+   With the recovery model `FULL` and log backups, the database is restored next to the original, to the moment before the `DELETE`, and only the missing rows are copied back.
+
+### 13. Readers and writers
+
+1. **Check first:** step 13. In Oracle nobody had to think about readers, so the absence of locks in the code says nothing. The question is which long updates and which reports run at the same time.
+2. **Before production:** step 13 of the second file. Row versions must be on and the number of modules with `NOLOCK` 0. Then a test with two sessions, as in [trap 13](../06-Traps/README.md#trap-13). A test with one user cannot find this.
+3. **In production:** find the session at the beginning of the chain, not the ones that wait.
+
+   ```sql
+   SELECT r.session_id AS WaitingSession, r.blocking_session_id AS BlockedBy,
+          r.wait_type AS WaitType, r.wait_time AS WaitedMs,
+          b.program_name AS BlockingProgram, b.open_transaction_count AS OpenTransactions
+   FROM sys.dm_exec_requests r
+   JOIN sys.dm_exec_sessions b
+       ON r.blocking_session_id = b.session_id
+   WHERE r.blocking_session_id <> 0;
+   ```
+
+   A blocking session that is sleeping with an open transaction points to code that forgot its `COMMIT`, often after trap 12 was solved with `IMPLICIT_TRANSACTIONS`.
 
 ---
 
