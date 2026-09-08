@@ -115,7 +115,7 @@ The schema does not say which numbers are allowed in a `NUMBER` column. The prof
 | `SHIPPING_ORDERS.TRACKING_NUMBER` is unique and 213 times `NULL` | A normal unique constraint would reject the load. Needs a filtered unique index |
 | `ITEMS.DESCRIPTION` has 12 rows with letters outside ASCII | `NVARCHAR` |
 | `SHIPPING_ORDERS.CUSTOMER_REF` has 26 values that differ from another one only in case | The column needs a case sensitive collation |
-| `EVENT_LOG.MESSAGE` ends with a space in 67 rows | Nobody planned this. The text ends with a carrier, and for 67 orders the carrier is `NULL` |
+| `EVENT_LOG.MESSAGE` ends with a space in 67 rows | Nobody planned this. The text ends with a carrier, and for 67 orders the carrier is `NULL`. The space is harmless, but a translation with `+` would turn all 67 messages into `NULL`, see [trap 2](../06-Traps/README.md#trap-2) |
 
 The last row shows why the data is measured and not only the schema.
 
