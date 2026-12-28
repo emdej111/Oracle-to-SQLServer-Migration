@@ -8,7 +8,7 @@ A small warehouse system in legacy Oracle, translated to SQL Server. Every decis
 
 My other repositories show that I can work with SQL Server. They do not show that I can take an existing Oracle system and bring it there. That is separate work: the syntax is the small part, and the large part is everything that keeps running and returns something else.
 
-Four years working with Oracle databases in warehouse logistics, now moving to SQL Server. This repository is where I worked out what actually changes between the two.
+Three and a half years working with Oracle databases in warehouse logistics, now moving to SQL Server. This repository is where I worked out what actually changes between the two.
 
 The schema covers warehouse operations: orders for shipping, locations, stock, picking tasks and an event log. **It is an invented, typical example. It is not taken from any real system, and all data is made up.**
 
